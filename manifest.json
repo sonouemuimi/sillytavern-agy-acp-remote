@@ -6,7 +6,7 @@
   "js": "ui/index.js",
   "css": "ui/style.css",
   "author": "sonouemuimi (adapted from isomerpoi)",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "homePage": "https://github.com/sonouemuimi/sillytavern-agy-acp-remote",
   "auto_update": false
 }

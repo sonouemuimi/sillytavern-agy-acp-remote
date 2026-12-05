@@ -1,50 +1,50 @@
 /* AGY ACP 远程前端额度条与扩展控制台样式（浅色/深色主题自动适配 + 移动端单行轻量胶囊） */
 
-/* 默认浅色主题变量（半透磨砂奶白，自动透出底层奶油/淡粉底色，防自定义CSS主题未改内置暗色变量） */
+/* 默认浅色主题变量（优先跟随当前酒馆主题卡片/模糊底色，自适应浅粉/奶白/淡绿等柔色主题） */
 #agy-acp-chat-bar,
 #agy-acp-settings-root {
-  --agy-surface: rgba(255, 252, 250, 0.74);
-  --agy-surface-card: rgba(125, 110, 105, 0.055);
-  --agy-surface-hover: rgba(125, 110, 105, 0.11);
-  --agy-border: rgba(135, 118, 112, 0.18);
-  --agy-border-soft: rgba(135, 118, 112, 0.13);
-  --agy-text: var(--SmartThemeBodyColor, #4c4340);
+  --agy-surface: var(--agy-auto-surface, rgba(248, 236, 236, 0.92));
+  --agy-surface-card: rgba(165, 130, 135, 0.06);
+  --agy-surface-hover: rgba(165, 130, 135, 0.12);
+  --agy-border: var(--SmartThemeBorderColor, rgba(200, 180, 180, 0.35));
+  --agy-border-soft: rgba(200, 180, 180, 0.25);
+  --agy-text: var(--SmartThemeBodyColor, #5a5055);
   --agy-muted: 0.65;
-  --agy-track: rgba(125, 110, 105, 0.14);
-  --agy-shadow: 0 1px 4px rgba(80, 65, 60, 0.05);
+  --agy-track: rgba(165, 130, 135, 0.15);
+  --agy-shadow: 0 1px 4px var(--SmartThemeShadowColor, rgba(228, 185, 185, 0.18));
 
-  --agy-high: #2b8a64;
-  --agy-mid: #b5741c;
-  --agy-low: #c24957;
-  --agy-dot-ok: #38a87b;
+  --agy-high: #3a8f6a;
+  --agy-mid: #b87a24;
+  --agy-low: #c45162;
+  --agy-dot-ok: #55ab83;
   --agy-dot-off: #cf5c68;
 
-  --agy-badge-ok-text: #227353;
-  --agy-badge-ok-bg: rgba(43, 138, 100, 0.11);
-  --agy-badge-ok-border: rgba(43, 138, 100, 0.28);
+  --agy-badge-ok-text: #2e7d5a;
+  --agy-badge-ok-bg: rgba(85, 171, 131, 0.12);
+  --agy-badge-ok-border: rgba(85, 171, 131, 0.28);
 
   --agy-badge-off-text: #b23f4d;
-  --agy-badge-off-bg: rgba(194, 73, 87, 0.1);
-  --agy-badge-off-border: rgba(194, 73, 87, 0.26);
+  --agy-badge-off-bg: rgba(196, 81, 98, 0.1);
+  --agy-badge-off-border: rgba(196, 81, 98, 0.26);
 
-  --agy-badge-tier-text: #46689b;
-  --agy-badge-tier-bg: rgba(70, 104, 155, 0.11);
-  --agy-badge-tier-border: rgba(70, 104, 155, 0.26);
+  --agy-badge-tier-text: var(--SmartThemeQuoteColor, #6f7096);
+  --agy-badge-tier-bg: rgba(116, 117, 155, 0.1);
+  --agy-badge-tier-border: rgba(116, 117, 155, 0.22);
 
   --agy-warn-bg: rgba(202, 138, 4, 0.1);
   --agy-warn-border: rgba(202, 138, 4, 0.3);
   --agy-warn-text: #8a5a08;
 
-  --agy-primary-bg: rgba(93, 114, 156, 0.14);
-  --agy-primary-border: rgba(93, 114, 156, 0.34);
-  --agy-danger-bg: rgba(194, 73, 87, 0.11);
-  --agy-danger-border: rgba(194, 73, 87, 0.3);
+  --agy-primary-bg: rgba(116, 117, 155, 0.14);
+  --agy-primary-border: rgba(116, 117, 155, 0.32);
+  --agy-danger-bg: rgba(196, 81, 98, 0.11);
+  --agy-danger-border: rgba(196, 81, 98, 0.3);
 }
 
 /* 深色主题自动切换变量 */
 #agy-acp-chat-bar[data-agy-theme="dark"],
 #agy-acp-settings-root[data-agy-theme="dark"] {
-  --agy-surface: rgba(22, 27, 38, 0.66);
+  --agy-surface: var(--agy-auto-surface, rgba(22, 27, 38, 0.68));
   --agy-surface-card: rgba(255, 255, 255, 0.05);
   --agy-surface-hover: rgba(255, 255, 255, 0.12);
   --agy-border: var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
@@ -513,7 +513,13 @@
   }
 
   .agy-acp-bar-left {
-    gap: 5px;
+    gap: 4px;
+  }
+
+  #agy-acp-chat-bar .agy-acp-badge {
+    padding: 0 5px;
+    font-size: 9.5px;
+    line-height: 1.4;
   }
 
   .agy-acp-brand-label.compact-hide {

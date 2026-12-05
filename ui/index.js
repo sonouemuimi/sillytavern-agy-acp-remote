@@ -126,12 +126,60 @@
     return lastThemeTone;
   }
 
+  /**
+   * 尝试读取当前酒馆主题自己的卡片/模糊底色（如 --SmartThemeBotMesBlurTintColor / --SmartThemeBlurTintColor），
+   * 且只在颜色明暗与检测到的主题明暗一致时采用，确保精准贴合浅粉/淡绿/奶白或深色主题。
+   */
+  function resolveThemeSurface(tone) {
+    try {
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const varNames = [
+        '--SmartThemeBotMesBlurTintColor',
+        '--SmartThemeBlurTintColor',
+        '--SmartThemeChatTintColor',
+      ];
+      for (const name of varNames) {
+        const raw = rootStyle.getPropertyValue(name).trim();
+        const rgb = parseCssRgb(raw);
+        if (!rgb || rgb.a < 0.25) continue;
+        const isLight = colorLuminance(rgb) >= 145;
+        if ((tone === 'light' && isLight) || (tone === 'dark' && !isLight)) {
+          const alpha = tone === 'light'
+            ? Math.max(0.78, Math.min(0.94, rgb.a))
+            : Math.max(0.62, Math.min(0.84, rgb.a));
+          return `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, ${alpha.toFixed(2)})`;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return '';
+  }
+
   function applyThemeTone() {
     lastThemeTone = detectThemeTone();
+    const surface = resolveThemeSurface(lastThemeTone);
     const bar = document.getElementById('agy-acp-chat-bar');
     const panel = document.getElementById('agy-acp-settings-root');
-    if (bar) bar.setAttribute('data-agy-theme', lastThemeTone);
-    if (panel) panel.setAttribute('data-agy-theme', lastThemeTone);
+    for (const el of [bar, panel]) {
+      if (!el) continue;
+      el.setAttribute('data-agy-theme', lastThemeTone);
+      if (surface) {
+        el.style.setProperty('--agy-auto-surface', surface);
+      } else {
+        el.style.removeProperty('--agy-auto-surface');
+      }
+    }
+  }
+
+  function formatCompactTierName(tierName) {
+    const raw = String(tierName || '').trim();
+    if (!raw) return '';
+    return raw
+      .replace(/^Google\s+AI\s+/i, '')
+      .replace(/^Google\s+One\s+/i, '')
+      .replace(/^Antigravity\s+/i, '')
+      .trim() || raw;
   }
 
   function escapeHtml(str) {
@@ -303,8 +351,9 @@
       metricsHtml = parts.join('<span class="agy-acp-sep">|</span>');
     }
 
-    const tierHtml = tierName
-      ? `<span class="agy-acp-badge tier">${escapeHtml(tierName)}</span>`
+    const compactTier = formatCompactTierName(tierName);
+    const tierHtml = compactTier
+      ? `<span class="agy-acp-badge tier" title="${escapeHtml(tierName)}">${escapeHtml(compactTier)}</span>`
       : '';
     const warnHtml =
       warnCount > 0
