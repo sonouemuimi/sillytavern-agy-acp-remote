@@ -1,0 +1,12 @@
+{
+  "display_name": "AGY ACP 额度与控制台 (远程)",
+  "loading_order": 500,
+  "requires": [],
+  "optional": [],
+  "js": "ui/index.js",
+  "css": "ui/style.css",
+  "author": "sonouemuimi (adapted from isomerpoi)",
+  "version": "1.2.0",
+  "homePage": "https://github.com/sonouemuimi/sillytavern-agy-acp-remote",
+  "auto_update": false
+}
