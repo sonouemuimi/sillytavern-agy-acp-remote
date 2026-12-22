@@ -31,6 +31,10 @@
   --agy-badge-tier-bg: rgba(116, 117, 155, 0.1);
   --agy-badge-tier-border: rgba(116, 117, 155, 0.22);
 
+  --agy-badge-update-text: #9a5f08;
+  --agy-badge-update-bg: rgba(202, 138, 4, 0.14);
+  --agy-badge-update-border: rgba(202, 138, 4, 0.36);
+
   --agy-warn-bg: rgba(202, 138, 4, 0.1);
   --agy-warn-border: rgba(202, 138, 4, 0.3);
   --agy-warn-text: #8a5a08;
@@ -71,6 +75,10 @@
   --agy-badge-tier-text: #93c5fd;
   --agy-badge-tier-bg: rgba(59, 130, 246, 0.16);
   --agy-badge-tier-border: rgba(96, 165, 250, 0.38);
+
+  --agy-badge-update-text: #fde68a;
+  --agy-badge-update-bg: rgba(245, 158, 11, 0.18);
+  --agy-badge-update-border: rgba(245, 158, 11, 0.45);
 
   --agy-warn-bg: rgba(245, 158, 11, 0.14);
   --agy-warn-border: rgba(245, 158, 11, 0.42);
@@ -125,6 +133,26 @@
   color: var(--agy-badge-tier-text);
   border-color: var(--agy-badge-tier-border);
   background: var(--agy-badge-tier-bg);
+}
+
+.agy-acp-badge.update {
+  color: var(--agy-badge-update-text);
+  border-color: var(--agy-badge-update-border);
+  background: var(--agy-badge-update-bg);
+}
+
+.agy-acp-update-notes {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--agy-border-soft);
+  background: var(--agy-surface-card);
+  color: var(--agy-text);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
 }
 
 .agy-acp-section {

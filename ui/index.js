@@ -1,5 +1,5 @@
-// SillyTavern 远程前端扩展 v1.2.0（零密钥公开仓库版）：
-// 在扩展面板本地保存远程域名与 Bearer 密钥，自适应浅色/深色主题，实时展示 AGY 5h/周剩余额度与缓存命中率
+// SillyTavern 远程前端扩展 v1.2.4（零密钥公开仓库版）：
+// 在扩展面板本地保存远程域名与 Bearer 密钥，自适应浅色/深色主题，实时展示 AGY 5h/周剩余额度、动态模型同步与远程一键在线更新
 (() => {
   const EXT_KEY = 'agy_acp_ui';
 
@@ -13,6 +13,9 @@
   let lastStatus = null;
   let lastQuota = null;
   let isFetchingQuota = false;
+  let isFetchingModels = false;
+  let isCheckingUpdate = false;
+  let isApplyingUpdate = false;
   let lastAutoRefreshAt = 0;
   let lastThemeTone = 'light';
 
@@ -412,9 +415,18 @@
       } else {
         const running = Boolean(lastStatus.running);
         const tierName = lastStatus?.tier?.name || lastQuota?.tier?.name || '';
+        const upd = lastStatus?.update;
+        const updCheck = upd?.lastCheck;
+        let updBadge = '';
+        if (upd?.pendingRestartVersion) {
+          updBadge = `<span class="agy-acp-badge ok" title="服务端已完成更新，等待重启生效">待重启 v${escapeHtml(upd.pendingRestartVersion)}</span>`;
+        } else if (updCheck?.ok && updCheck?.hasUpdate) {
+          updBadge = `<span class="agy-acp-badge update" title="发现服务端新版本 v${escapeHtml(updCheck.latestVersion)}，可在下方一键更新">有更新 v${escapeHtml(updCheck.latestVersion)}</span>`;
+        }
         statusBadgeEl.innerHTML =
-          `<span class="agy-acp-badge ${running ? 'ok' : 'off'}">${running ? `在线 v${escapeHtml(lastStatus.version || '1.1.7')}` : '未运行'}</span>` +
-          (tierName ? `<span class="agy-acp-badge tier">${escapeHtml(tierName)}</span>` : '');
+          `<span class="agy-acp-badge ${running ? 'ok' : 'off'}">${running ? `在线 v${escapeHtml(lastStatus.version || '1.1.14')}` : '未运行'}</span>` +
+          (tierName ? `<span class="agy-acp-badge tier">${escapeHtml(tierName)}</span>` : '') +
+          updBadge;
       }
     }
 
@@ -595,6 +607,80 @@
       if (autoRebuildChk) autoRebuildChk.checked = Boolean(srvCfg.autoRebuildOnEdit);
     }
 
+    const modelsMetaEl = document.getElementById('agy-acp-models-meta');
+    if (modelsMetaEl) {
+      if (!isConfigured()) {
+        modelsMetaEl.textContent = '';
+      } else if (isFetchingModels) {
+        modelsMetaEl.textContent = '正在实时拉取官方最新模型列表...';
+      } else if (lastStatus) {
+        const cnt = Number(lastStatus.modelsCount || lastStatus.models?.length || 0);
+        const src =
+          lastStatus.modelsSource === 'cli'
+            ? '官方 CLI 实时同步'
+            : lastStatus.modelsSource === 'acp_session'
+              ? 'ACP 会话实时同步'
+              : '兜底缓存（点下方按钮实时拉取）';
+        const timeTxt = lastStatus.modelsFetchedAt
+          ? ` · ${new Date(lastStatus.modelsFetchedAt).toLocaleTimeString()}`
+          : '';
+        modelsMetaEl.textContent = `已发现 ${cnt} 个模型 · ${src}${timeTxt}`;
+      } else {
+        modelsMetaEl.textContent = '';
+      }
+    }
+
+    const updateBoxEl = document.getElementById('agy-acp-update-box');
+    if (updateBoxEl) {
+      const upd = lastStatus?.update;
+      const chk = upd?.lastCheck;
+      const pending = upd?.pendingRestartVersion || chk?.pendingRestartVersion || null;
+      const chTxt = upd?.channel === 'enhanced' ? '特殊增强版 (enhanced)' : '官方原版 (main)';
+      const modeTxt = upd?.installMode === 'git' ? 'Git 仓库' : '文件包';
+
+      if (!isConfigured()) {
+        updateBoxEl.innerHTML = '<div class="agy-acp-muted">填写并保存远程连接信息后可检测远程服务端版本。</div>';
+      } else if (isApplyingUpdate || upd?.updating) {
+        updateBoxEl.innerHTML =
+          '<div class="agy-acp-muted">正在远程拉取最新版本、校验语法并更新服务端，请稍候...</div>';
+      } else if (isCheckingUpdate) {
+        updateBoxEl.innerHTML = '<div class="agy-acp-muted">正在检查远程服务端最新版本...</div>';
+      } else if (pending) {
+        updateBoxEl.innerHTML =
+          `<div class="agy-acp-pct-high">服务端已更新至 v${escapeHtml(pending)}（当前内存运行 v${escapeHtml(lastStatus?.version || '')}）</div>` +
+          '<div class="agy-acp-muted" style="margin-top:3px;">如服务端支持自动重启，稍等 5 秒点「刷新状态」即可生效；否则重启一次远程服务即可。</div>';
+      } else if (chk?.ok && chk?.hasUpdate) {
+        const notesHtml = chk.releaseNotes
+          ? `<div class="agy-acp-update-notes">${escapeHtml(chk.releaseNotes)}</div>`
+          : '';
+        const linkHtml = chk.releaseUrl
+          ? `<a class="agy-acp-btn" href="${escapeHtml(chk.releaseUrl)}" target="_blank" rel="noopener" style="text-decoration:none;"><i class="fa-solid fa-arrow-up-right-from-square"></i> 发布页</a>`
+          : '';
+        updateBoxEl.innerHTML =
+          `<div><strong class="agy-acp-pct-mid">发现服务端新版本 v${escapeHtml(chk.latestVersion)}</strong> <span class="agy-acp-muted">（当前 v${escapeHtml(upd?.currentVersion || lastStatus?.version || '')} · ${escapeHtml(chTxt)} · ${escapeHtml(modeTxt)}）</span></div>` +
+          notesHtml +
+          '<div class="agy-acp-btn-row">' +
+          `<button type="button" class="agy-acp-btn primary" id="agy-acp-btn-apply-update"><i class="fa-solid fa-cloud-arrow-down"></i> 立即在线更新服务端至 v${escapeHtml(chk.latestVersion)}</button>` +
+          linkHtml +
+          '</div>';
+        document.getElementById('agy-acp-btn-apply-update')?.addEventListener('click', () => {
+          applyPluginUpdate(chk.latestVersion);
+        });
+      } else if (chk?.ok) {
+        const tStr = chk.checkedAt ? ` · 检查于 ${new Date(chk.checkedAt).toLocaleTimeString()}` : '';
+        updateBoxEl.innerHTML =
+          `<div class="agy-acp-muted">服务端已是最新版本 v${escapeHtml(upd?.currentVersion || lastStatus?.version || '')} · ${escapeHtml(chTxt)} · ${escapeHtml(modeTxt)}${escapeHtml(tStr)}</div>`;
+      } else if (chk && !chk.ok && chk.error) {
+        updateBoxEl.innerHTML =
+          `<div class="agy-acp-pct-low">检查更新失败：${escapeHtml(chk.error)}</div>`;
+      } else if (lastStatus) {
+        updateBoxEl.innerHTML =
+          `<div class="agy-acp-muted">当前服务端 v${escapeHtml(lastStatus.version || '')} · ${escapeHtml(chTxt)} · ${escapeHtml(modeTxt)} · 点击右上角「检查更新」在线检测</div>`;
+      } else {
+        updateBoxEl.innerHTML = '<div class="agy-acp-muted">等待远程服务端连接...</div>';
+      }
+    }
+
     renderChatBar();
   }
 
@@ -641,6 +727,104 @@
       }
     } finally {
       isFetchingQuota = false;
+      renderPanel();
+    }
+  }
+
+  async function refreshModels(force = true) {
+    if (isFetchingModels || !isConfigured()) return;
+    isFetchingModels = true;
+    renderPanel();
+    try {
+      const data = await apiGet(`/models${force ? '?force=1' : ''}`);
+      if (lastStatus && Array.isArray(data?.models)) {
+        lastStatus.models = data.models;
+        lastStatus.modelsCount = data.models.length;
+        lastStatus.modelsSource = data.source;
+        lastStatus.modelsFetchedAt = data.fetchedAt;
+      }
+      if (data?.cooldown) {
+        notify('info', `8 秒内刚同步过模型列表（共 ${data.models?.length || 0} 个），直接去插头面板点「连接」即可看到最新模型。`);
+      } else if (data?.ok) {
+        notify('success', `已同步官方最新模型（共 ${data.models?.length || 0} 个），点插头面板「连接」即可下拉选择。`);
+      } else {
+        notify('warning', `拉取最新模型失败：${data?.error || '请检查远程 AGY 登录与代理'}`);
+      }
+    } catch (err) {
+      notify('error', `无法拉取模型列表：${err.message}`);
+    } finally {
+      isFetchingModels = false;
+      renderPanel();
+    }
+  }
+
+  async function checkPluginUpdate(force = true) {
+    if (isCheckingUpdate || !isConfigured()) return;
+    isCheckingUpdate = true;
+    renderPanel();
+    try {
+      const data = await apiGet(`/update/check${force ? '?force=1' : ''}`);
+      if (lastStatus) {
+        lastStatus.update = {
+          ...(lastStatus.update || {}),
+          currentVersion: data.currentVersion || lastStatus.version,
+          channel: data.channel || lastStatus.update?.channel || 'main',
+          installMode: data.installMode || lastStatus.update?.installMode || 'git',
+          pendingRestartVersion: data.pendingRestartVersion || lastStatus.update?.pendingRestartVersion || null,
+          lastCheck: data,
+        };
+      }
+      if (data?.cooldown) {
+        notify('info', '15 秒内刚检查过更新，当前展示最新检测结果。');
+      } else if (!data?.ok) {
+        notify('warning', `检查更新失败：${data?.error || '请检查服务端网络'}`);
+      } else if (data?.hasUpdate) {
+        notify('success', `发现服务端新版本 v${data.latestVersion}！可在扩展面板一键更新。`);
+      } else if (data?.alreadyUpdatedPendingRestart || data?.pendingRestartVersion) {
+        notify('info', `服务端已更新至 v${data.pendingRestartVersion || data.latestVersion}，等待重启生效。`);
+      } else {
+        notify('success', `远程服务端已是最新版本 v${data.latestVersion}。`);
+      }
+    } catch (err) {
+      notify('error', `检查更新失败：${err.message}`);
+    } finally {
+      isCheckingUpdate = false;
+      renderPanel();
+    }
+  }
+
+  async function applyPluginUpdate(targetVersion = '') {
+    if (isApplyingUpdate || !isConfigured()) return;
+    const ok = window.confirm(
+      `确认在线更新远程 AGY ACP 服务端${targetVersion ? `至 v${targetVersion}` : ''}吗？\n\n` +
+        '更新过程会自动从官方 GitHub 拉取代码、执行语法预检（失败自动回滚），完整保留你的配置与日志，并在完成后自动重启服务端。',
+    );
+    if (!ok) return;
+
+    isApplyingUpdate = true;
+    renderPanel();
+    try {
+      const res = await apiPost('/update/apply', { autoRestart: true });
+      if (res?.ok && res?.updated) {
+        notify('success', res.message || `已更新至 v${res.updatedVersion}，正在平滑重启服务端...`);
+        if (res.autoRestarting) {
+          setTimeout(() => {
+            refreshStatus();
+          }, 5500);
+        } else {
+          await refreshStatus();
+        }
+      } else if (res?.ok) {
+        notify('info', res.message || '当前已是最新版本。');
+        await refreshStatus();
+      } else {
+        notify('error', `在线更新失败：${res?.error || '未知错误'}`);
+        await refreshStatus();
+      }
+    } catch (err) {
+      notify('error', `在线更新异常：${err.message}`);
+    } finally {
+      isApplyingUpdate = false;
       renderPanel();
     }
   }
@@ -779,14 +963,28 @@
             </div>
             <div id="agy-acp-stats-box" class="agy-acp-stats-grid"></div>
             <div id="agy-acp-sessions-box" class="agy-acp-session-list"></div>
+            <div id="agy-acp-models-meta" class="agy-acp-muted" style="margin-top:6px;"></div>
             <div class="agy-acp-btn-row">
               <button type="button" class="agy-acp-btn primary" id="agy-acp-btn-fill-url">
                 <i class="fa-solid fa-plug"></i> 一键填入远程桥端点并连接
+              </button>
+              <button type="button" class="agy-acp-btn" id="agy-acp-btn-refresh-models" title="免更新插件实时拉取谷歌最新上线模型（如 Helium 等）">
+                <i class="fa-solid fa-list-check"></i> 刷新最新模型
               </button>
               <button type="button" class="agy-acp-btn danger" id="agy-acp-btn-reset-all">
                 <i class="fa-solid fa-broom"></i> 重置全部 ACP 会话
               </button>
             </div>
+          </div>
+
+          <div class="agy-acp-section">
+            <div class="agy-acp-section-head">
+              <span class="agy-acp-section-title">远程服务端版本与在线更新</span>
+              <button type="button" class="agy-acp-btn" id="agy-acp-btn-check-update">
+                <i class="fa-solid fa-cloud-arrow-down"></i> 检查更新
+              </button>
+            </div>
+            <div id="agy-acp-update-box"></div>
           </div>
 
           <div class="agy-acp-section">
@@ -887,6 +1085,8 @@
     document.getElementById('agy-acp-btn-refresh-quota')?.addEventListener('click', () => refreshQuota(true));
     document.getElementById('agy-acp-btn-refresh-status')?.addEventListener('click', () => refreshStatus());
     document.getElementById('agy-acp-btn-fill-url')?.addEventListener('click', () => quickFillBridgeEndpoint());
+    document.getElementById('agy-acp-btn-refresh-models')?.addEventListener('click', () => refreshModels(true));
+    document.getElementById('agy-acp-btn-check-update')?.addEventListener('click', () => checkPluginUpdate(true));
     document.getElementById('agy-acp-btn-reset-all')?.addEventListener('click', () => resetSessions(''));
 
     document.getElementById('agy-acp-show-chatbar')?.addEventListener('change', (e) => {
