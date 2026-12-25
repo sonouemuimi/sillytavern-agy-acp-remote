@@ -1,5 +1,5 @@
-// SillyTavern 远程前端扩展 v1.2.4（零密钥公开仓库版）：
-// 在扩展面板本地保存远程域名与 Bearer 密钥，自适应浅色/深色主题，实时展示 AGY 5h/周剩余额度、动态模型同步与远程一键在线更新
+// SillyTavern 远程前端扩展 v1.2.5（零密钥公开仓库版）：
+// 在扩展面板本地保存远程域名与 Bearer 密钥，自适应浅色/深色主题，支持实时额度、动态模型、远程在线更新与特殊增强版隔离控制面板
 (() => {
   const EXT_KEY = 'agy_acp_ui';
 
@@ -358,6 +358,16 @@
     const tierHtml = compactTier
       ? `<span class="agy-acp-badge tier" title="${escapeHtml(tierName)}">${escapeHtml(compactTier)}</span>`
       : '';
+    const srvCfg = lastStatus?.config || {};
+    let modeHtml = '';
+    if (srvCfg.promptMode === 'custom_agent') {
+      modeHtml = '<span class="agy-acp-badge risk" title="高封号风险：当前启用了隔离自定义主 Agent（--agent），切勿使用主力号">Agent</span>';
+    } else if (srvCfg.promptMode === 'skill') {
+      modeHtml = '<span class="agy-acp-badge enhanced" title="当前启用了单会话隔离工作区 SKILL.md 增强模式">Skill</span>';
+    }
+    const bpmfHtml = srvCfg.bopomofoFilter
+      ? '<span class="agy-acp-badge enhanced" title="已开启出站敏感词台湾注音化替换">注音</span>'
+      : '';
     const warnHtml =
       warnCount > 0
         ? `<span class="agy-acp-badge off" title="存在 ${warnCount} 条耗额优化提示，请打开扩展栏 AGY ACP 面板查看">提示 ${warnCount}</span>`
@@ -368,6 +378,8 @@
         <span class="agy-acp-dot ${running ? 'ok' : 'off'}" title="AGY ACP 远程服务"></span>
         <span class="agy-acp-brand-label ${hasMetrics ? 'compact-hide' : ''}">AGY</span>
         ${tierHtml}
+        ${modeHtml}
+        ${bpmfHtml}
         ${metricsHtml}
         ${warnHtml}
       </div>
@@ -423,8 +435,10 @@
         } else if (updCheck?.ok && updCheck?.hasUpdate) {
           updBadge = `<span class="agy-acp-badge update" title="发现服务端新版本 v${escapeHtml(updCheck.latestVersion)}，可在下方一键更新">有更新 v${escapeHtml(updCheck.latestVersion)}</span>`;
         }
+        const isEnhancedEdition = lastStatus?.edition === 'enhanced' || lastStatus?.pool?.edition === 'enhanced';
         statusBadgeEl.innerHTML =
           `<span class="agy-acp-badge ${running ? 'ok' : 'off'}">${running ? `在线 v${escapeHtml(lastStatus.version || '1.1.14')}` : '未运行'}</span>` +
+          (isEnhancedEdition ? '<span class="agy-acp-badge enhanced">增强版</span>' : '') +
           (tierName ? `<span class="agy-acp-badge tier">${escapeHtml(tierName)}</span>` : '') +
           updBadge;
       }
@@ -552,10 +566,17 @@
             const ctxSize = s.contextWindow?.size ?? 0;
             const ctxTxt = ctxSize > 0 ? `${formatNumber(ctxUsed)} / ${formatNumber(ctxSize)}` : '--';
             const closeKey = s.laneKey || s.chatKey;
+            const modeLabel = s.promptMode
+              ? s.promptMode === 'custom_agent'
+                ? ' · 自定义Agent'
+                : s.promptMode === 'skill'
+                  ? ' · Skill'
+                  : ' · 原版'
+              : '';
             return `
               <div class="agy-acp-session-item">
                 <div class="agy-acp-session-info">
-                  <div><strong>${escapeHtml(s.model || 'default')}</strong> · ${s.turnCount} 轮 ${s.busy ? '（生成中）' : ''}</div>
+                  <div><strong>${escapeHtml(s.model || 'default')}</strong>${escapeHtml(modeLabel)} · ${s.turnCount} 轮 ${s.busy ? '（生成中）' : ''}</div>
                   <div class="agy-acp-session-id">key: ${escapeHtml(s.chatKey)} · 上下文: ${ctxTxt}</div>
                 </div>
                 <button type="button" class="agy-acp-btn danger agy-acp-close-one" data-chat-key="${escapeHtml(closeKey)}">关闭</button>
@@ -605,6 +626,50 @@
       if (rewindRebuildChk) rewindRebuildChk.checked = srvCfg.autoRebuildOnRewind !== false;
       if (keepRerollChk) keepRerollChk.checked = Boolean(srvCfg.keepCacheOnReroll);
       if (autoRebuildChk) autoRebuildChk.checked = Boolean(srvCfg.autoRebuildOnEdit);
+
+      const enhancedSec = document.getElementById('agy-acp-enhanced-section');
+      const supportsEnhanced =
+        lastStatus?.edition === 'enhanced' ||
+        lastStatus?.pool?.edition === 'enhanced' ||
+        typeof srvCfg.promptMode === 'string';
+      if (enhancedSec) {
+        enhancedSec.style.display = supportsEnhanced ? '' : 'none';
+      }
+
+      if (supportsEnhanced) {
+        const promptModeSel = document.getElementById('agy-acp-prompt-mode');
+        const sanitizeChk = document.getElementById('agy-acp-sanitize-legacy');
+        const bpmfChk = document.getElementById('agy-acp-bopomofo');
+        const bpmfWordsEl = document.getElementById('agy-acp-bopomofo-words');
+        const padChk = document.getElementById('agy-acp-padding-enabled');
+        const padCharsEl = document.getElementById('agy-acp-padding-chars');
+        const padCustomEl = document.getElementById('agy-acp-padding-custom');
+        const extraPromptEl = document.getElementById('agy-acp-agent-extra');
+        const riskBox = document.getElementById('agy-acp-agent-risk-box');
+
+        const modeVal = srvCfg.promptMode || 'standard';
+        if (promptModeSel && document.activeElement !== promptModeSel) {
+          promptModeSel.value = modeVal;
+        }
+        if (riskBox) {
+          riskBox.style.display = modeVal === 'custom_agent' ? 'block' : 'none';
+        }
+        if (sanitizeChk) sanitizeChk.checked = srvCfg.sanitizeLegacyJailbreaks !== false;
+        if (bpmfChk) bpmfChk.checked = Boolean(srvCfg.bopomofoFilter);
+        if (bpmfWordsEl && document.activeElement !== bpmfWordsEl) {
+          bpmfWordsEl.value = String(srvCfg.bopomofoCustomWords || '');
+        }
+        if (padChk) padChk.checked = Boolean(srvCfg.promptPaddingEnabled);
+        if (padCharsEl && document.activeElement !== padCharsEl) {
+          padCharsEl.value = String(srvCfg.promptPaddingChars ?? 3000);
+        }
+        if (padCustomEl && document.activeElement !== padCustomEl) {
+          padCustomEl.value = String(srvCfg.promptPaddingCustomText || '');
+        }
+        if (extraPromptEl && document.activeElement !== extraPromptEl) {
+          extraPromptEl.value = String(srvCfg.customAgentExtraPrompt || '');
+        }
+      }
     }
 
     const modelsMetaEl = document.getElementById('agy-acp-models-meta');
@@ -1038,6 +1103,60 @@
               </div>
             </div>
           </div>
+
+          <div class="agy-acp-section" id="agy-acp-enhanced-section" style="display:none;">
+            <div class="agy-acp-section-head">
+              <span class="agy-acp-section-title">特殊增强版功能（破甲 / 注音 / 固定缓冲填充）</span>
+              <span class="agy-acp-badge enhanced">隔离运行</span>
+            </div>
+            <div class="agy-acp-muted" style="margin-bottom:6px;">
+              全部增强项仅作用于单会话隔离目录 workspaces/，绝不修改全局 ~/.gemini/config/。调整后下一轮自动平滑重建生效，之后继续保持 85%+ 缓存命中。
+            </div>
+            <div class="agy-acp-config-stack" style="margin-top:4px;">
+              <span>提示词注入模式（保号建议保持官方原版）</span>
+              <select id="agy-acp-prompt-mode" class="text_pole agy-acp-select">
+                <option value="standard">官方原版安全模式（默认 · 最低风控）</option>
+                <option value="skill">工作区 Skill 增强模式（保留官方 Agent · 低风控）</option>
+                <option value="custom_agent">自定义主 Agent 模式（高封号风险 · 仅限测试小号）</option>
+              </select>
+            </div>
+            <div id="agy-acp-agent-risk-box" class="agy-acp-danger-box" style="display:none;">
+              <strong>高封号风险警告：</strong>「自定义主 Agent 模式」会通过 <code>--agent</code> 剥离官方默认编程提示词。社区已有多起配合桥接 2 天内封号或限权的真实案例，<strong>严禁主力号使用，请仅用测试小号并自担风控后果！</strong>
+            </div>
+            <label class="checkbox_label" for="agy-acp-sanitize-legacy" style="margin-top:8px;">
+              <input id="agy-acp-sanitize-legacy" type="checkbox" checked />
+              <span>自动清洗冲突旧破限词（移除 [Reset Role] / Two models take turns 防死循环）</span>
+            </label>
+            <label class="checkbox_label" for="agy-acp-bopomofo">
+              <input id="agy-acp-bopomofo" type="checkbox" />
+              <span>开启出站敏感词台湾注音化（自动保护 &lt;update&gt; / &lt;meow_FM&gt; / HTML 标签与代码块）</span>
+            </label>
+            <div class="agy-acp-config-stack">
+              <span>自定义注音扩展词条（可选，逗号或换行分隔，支持「词」或「原词=自定义替换」）</span>
+              <textarea id="agy-acp-bopomofo-words" class="text_pole agy-acp-textarea" placeholder="留空仅使用内置 100+ 高频敏感词表；例：束缚, 专有名词=ㄓㄨㄢ ㄧㄡˇ"></textarea>
+            </div>
+            <label class="checkbox_label" for="agy-acp-padding-enabled" style="margin-top:8px;">
+              <input id="agy-acp-padding-enabled" type="checkbox" />
+              <span>开启首轮固定上下文缓冲填充（仅首轮注入确定性前缀，续聊 0 重复不破缓存）</span>
+            </label>
+            <div class="agy-acp-config-row">
+              <span>缓冲填充目标字数（500 ~ 20000，默认 3000）</span>
+              <input id="agy-acp-padding-chars" class="text_pole" type="number" min="500" max="20000" value="3000" />
+            </div>
+            <div class="agy-acp-config-stack">
+              <span>自定义缓冲填充文本（可选；留空自动使用内置原创中性科普散文）</span>
+              <textarea id="agy-acp-padding-custom" class="text_pole agy-acp-textarea" placeholder="留空即可使用内置原创科普散文；也可粘贴你偏好的中性背景文本"></textarea>
+            </div>
+            <div class="agy-acp-config-stack">
+              <span>Skill / 自定义 Agent 附加指令（可选；仅在 Skill 或自定义主 Agent 模式下生效）</span>
+              <textarea id="agy-acp-agent-extra" class="text_pole agy-acp-textarea" placeholder="留空使用内置通用去猫娘 RP 模板"></textarea>
+            </div>
+            <div class="agy-acp-btn-row">
+              <button type="button" class="agy-acp-btn primary" id="agy-acp-btn-save-enhanced">
+                <i class="fa-solid fa-floppy-disk"></i> 保存并应用增强文本与字数配置
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1141,6 +1260,48 @@
         e.preventDefault();
         saveProxy();
       }
+    });
+
+    document.getElementById('agy-acp-prompt-mode')?.addEventListener('change', (e) => {
+      const nextMode = String(e.target.value || 'standard');
+      const prevMode = lastStatus?.config?.promptMode || 'standard';
+      if (nextMode === 'custom_agent' && prevMode !== 'custom_agent') {
+        const ok = window.confirm(
+          '【高封号风险确认】\n\n自定义主 Agent 模式会剥离 AGY 官方默认编程提示词，社区已有多起配合桥接 2 天内封号或限权的案例。\n\n请确认你当前使用的是独立测试小号（而非主力号），并自愿承担账号风控风险。确定开启吗？',
+        );
+        if (!ok) {
+          e.target.value = prevMode;
+          return;
+        }
+      }
+      const riskBox = document.getElementById('agy-acp-agent-risk-box');
+      if (riskBox) riskBox.style.display = nextMode === 'custom_agent' ? 'block' : 'none';
+      pushServerConfig({ promptMode: nextMode });
+    });
+
+    document.getElementById('agy-acp-sanitize-legacy')?.addEventListener('change', (e) => {
+      pushServerConfig({ sanitizeLegacyJailbreaks: Boolean(e.target.checked) });
+    });
+
+    document.getElementById('agy-acp-bopomofo')?.addEventListener('change', (e) => {
+      pushServerConfig({ bopomofoFilter: Boolean(e.target.checked) });
+    });
+
+    document.getElementById('agy-acp-padding-enabled')?.addEventListener('change', (e) => {
+      pushServerConfig({ promptPaddingEnabled: Boolean(e.target.checked) });
+    });
+
+    document.getElementById('agy-acp-btn-save-enhanced')?.addEventListener('click', () => {
+      const padChars = Number(document.getElementById('agy-acp-padding-chars')?.value || 3000);
+      const bopomofoCustomWords = String(document.getElementById('agy-acp-bopomofo-words')?.value ?? '');
+      const promptPaddingCustomText = String(document.getElementById('agy-acp-padding-custom')?.value ?? '');
+      const customAgentExtraPrompt = String(document.getElementById('agy-acp-agent-extra')?.value ?? '');
+      pushServerConfig({
+        promptPaddingChars: padChars,
+        bopomofoCustomWords,
+        promptPaddingCustomText,
+        customAgentExtraPrompt,
+      });
     });
   }
 
